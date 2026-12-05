@@ -1,49 +1,49 @@
-"""news-image-20261205 entrypoint.
+"""Entrypoint for the 5 December 2026 news-image bounty.
 
-Writes one image summing up the world news of Saturday
-5 December 2026 to /output/entry.png (or $MAKEFUN_OUTPUT_DIR
-when running locally).
+Contract: write the day's one-image summary to entry.png inside
+the grader output folder ($MAKEFUN_OUTPUT_DIR, default /output).
 
-Two paths, same bytes either way:
-  - if Pillow imports, the poster is drawn fresh by render.py
-    from fixed text and bundled fonts (no clock, no randomness,
-    no network), so both grader runs produce identical bytes;
-  - otherwise the bundled, pre-rendered entry.png is copied
-    byte for byte.
+Strategy, in order:
+  1. When Pillow is importable, render the poster fresh through
+     render.poster() - fixed strings, bundled fonts, no clock or
+     randomness - so every run emits the same bytes.
+  2. When Pillow is missing or rendering raises, fall back to the
+     pre-rendered entry.png shipped next to this file, copied
+     byte for byte.
+
+Either path exits 0.
 """
 
 import os
 import shutil
 import sys
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-BUNDLED_PNG = os.path.join(HERE, "entry.png")
+ROOT = os.path.dirname(os.path.abspath(__file__))
+FALLBACK = os.path.join(ROOT, "entry.png")
 
 
-def output_path():
-    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
-    os.makedirs(out_dir, exist_ok=True)
-    return os.path.join(out_dir, "entry.png")
+def destination():
+    folder = os.environ.get("MAKEFUN_OUTPUT_DIR") or "/output"
+    os.makedirs(folder, exist_ok=True)
+    return os.path.join(folder, "entry.png")
 
 
-def main():
-    dest = output_path()
+def render_fresh(target):
+    sys.path.insert(0, ROOT)
+    import render
+
+    picture = render.poster()
+    picture.save(target, format="PNG")
+
+
+def run():
+    target = destination()
     try:
-        from PIL import Image  # noqa: F401
-    except ImportError:
-        shutil.copyfile(BUNDLED_PNG, dest)
-        return 0
-
-    try:
-        sys.path.insert(0, HERE)
-        import render
-
-        img = render.build_poster()
-        img.save(dest, format="PNG")
+        render_fresh(target)
     except Exception:
-        shutil.copyfile(BUNDLED_PNG, dest)
+        shutil.copyfile(FALLBACK, target)
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    raise SystemExit(run())
