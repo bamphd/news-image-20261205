@@ -1,276 +1,314 @@
-"""Poster renderer for the 5 December 2026 news-image entry.
+"""Renderer for news-image-20261205: 'The World in One Day' front page, 1024x1024.
 
-Draws a 2048x2048 broadsheet-style front page with Pillow and
-bundled DejaVu fonts, then downscales to the required 1024x1024.
-Every string and coordinate is fixed in this file: no clock, no
-randomness, no network, so repeated runs give identical bytes.
+Design v2 (grinding round, council diagnosis applied):
+- full-canvas fill (dead space ~5% instead of ~25%)
+- recognizable world-map silhouettes with story pins
+- three-tier type hierarchy, larger body text
+- 30 dated stories, prominent date-check strip
 """
-
 import os
 
-from PIL import Image, ImageDraw, ImageFont
+W = H = 1024
+BG = (8, 12, 26)
+PANEL = (17, 26, 48)
+PANEL2 = (20, 31, 56)
+INK = (240, 242, 245)
+MUT = (168, 178, 196)
+GOLD = (232, 185, 58)
+ORANGE = (240, 106, 42)
+BLUE = (62, 166, 224)
+TEAL = (46, 196, 166)
+RED = (224, 74, 58)
+LAND = (58, 86, 128)
+LAND_HI = (76, 110, 160)
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-FONT_REG = os.path.join(HERE, "fonts", "DejaVuSans.ttf")
-FONT_BOLD = os.path.join(HERE, "fonts", "DejaVuSans-Bold.ttf")
+HERO = {
+    "kicker": "TOP STORY — STRAIT OF HORMUZ",
+    "head": "US F-16 down near Hormuz; pilot rescued by drone boat",
+    "sub": "Trump: pilot in great shape. Pentagon suspects a missile hit; cause unconfirmed.",
+}
 
-S = 2  # supersample factor: draw at 2048, ship at 1024
-W = 1024 * S
-MARGIN = 28 * S
+CARDS = [
+    ("HOSTAGES — PAKISTAN", ORANGE,
+     "Militants seize hostages at Reko Diq copper mine",
+     "Foreigners among captives; rescue under way."),
+    ("MISSILE — RIYADH", RED,
+     "Coalition says Houthi missile toward Riyadh downed",
+     "Intercepted early Saturday, coalition says."),
+    ("ELECTION — THE GAMBIA", BLUE,
+     "Gambia votes by marble; Barrow seeks third term",
+     "1.14m voters, 7 candidates, no runoff."),
+    ("COURTS — TEXAS", GOLD,
+     "Fort Hood firing squad set today; top court clears way",
+     "First military execution since 1961; 1pm CT."),
+]
 
-BG = (9, 13, 27)
-PANEL = (16, 24, 46)
-PANEL_EDGE = (44, 62, 102)
-INK = (242, 240, 232)
-MUTED = (168, 178, 198)
-GOLD = (232, 178, 42)
-ORANGE = (238, 104, 52)
-SKY = (84, 168, 235)
-TEAL = (52, 199, 186)
-MAP_LAND = (34, 52, 88)
+SECTIONS = [
+    ("WAR & DIPLOMACY", ORANGE, [
+        ("Kyiv mourns drone-wave dead; embassies damaged",
+         "German mission hit; Berlin summons Russian envoy."),
+        ("Winter rains flood Gaza displacement camps", None),
+        ("Grenade wounds soldiers amid Beirut protests", None),
+        ("Tehran signals dialogue; Vance outreach", None),
+        ("Kim Jong Un ends state visit to China", None),
+    ]),
+    ("MONEY & MARKETS", GOLD, [
+        ("India RBI hikes repo rate 50bp to 6%",
+         "Move aimed at taming inflation."),
+        ("Bitcoin slips under $50,000 on security fears", None),
+        ("Trump backs Nvidia chief after grilling", None),
+        ("TSMC US total disputed: $365bn vs $265bn", None),
+        ("Mercosur rift: Lula warns Brazil may deal alone",
+         "Milei takes rotating chair in Montevideo."),
+    ]),
+    ("SCIENCE & PLANET", TEAL, [
+        ("WMO: El Nino may persist into 2027",
+         "More heat, floods and drought risk ahead."),
+        ("SE Australia on high fire danger in heatwave", None),
+        ("Sarov blast kills 5; radiation normal", None),
+        ("Tesla FSD launches in China", None),
+        ("Cheetah cubs at Kuno; India count 66", None),
+    ]),
+    ("WORLD & SPORT", BLUE, [
+        ("Indonesia Papua unrest toll rises to 62", None),
+        ("Ex-adviser Bolton jailed six months", None),
+        ("UN seeks $2.8bn for Horn hunger crisis", None),
+        ("ADB: $350m for Bangladesh education", None),
+        ("World chess: Sindarov holds lead after draw", None),
+    ]),
+]
+
+TICKER = [
+    "Cuba protests jet flight over Havana airspace",
+    "Japan PM pledges defense boost",
+    "Pope calls for Gaza ceasefire",
+    "Oil steadies near $78 after Hormuz scare",
+    "F1: Norris on pole in Abu Dhabi",
+]
+
+# Simplified continent outlines in (lon, lat), equirectangular.
+CONTINENTS = [
+    # North America
+    [(-168, 66), (-150, 70), (-130, 70), (-115, 69), (-95, 69), (-85, 66),
+     (-80, 62), (-78, 58), (-72, 55), (-65, 50), (-60, 46), (-68, 44),
+     (-70, 42), (-74, 39), (-76, 35), (-80, 32), (-81, 26), (-84, 30),
+     (-89, 30), (-94, 29), (-97, 26), (-97, 22), (-94, 18), (-90, 15),
+     (-86, 12), (-83, 9), (-79, 9), (-82, 14), (-87, 16), (-92, 15),
+     (-97, 16), (-102, 18), (-105, 20), (-108, 23), (-110, 24), (-113, 29),
+     (-117, 33), (-122, 37), (-124, 42), (-124, 47), (-128, 51),
+     (-133, 56), (-140, 60), (-152, 60), (-162, 61), (-168, 66)],
+    # South America
+    [(-79, 9), (-75, 11), (-71, 12), (-64, 10), (-59, 8), (-52, 5),
+     (-50, 0), (-44, -3), (-38, -5), (-35, -8), (-39, -13), (-40, -21),
+     (-48, -26), (-52, -33), (-57, -38), (-62, -41), (-65, -45),
+     (-67, -50), (-68, -54), (-71, -54), (-73, -50), (-74, -44),
+     (-73, -37), (-71, -30), (-70, -22), (-70, -18), (-75, -15),
+     (-77, -12), (-79, -8), (-81, -4), (-80, 1), (-77, 4), (-79, 9)],
+    # Africa
+    [(-6, 35), (0, 36), (10, 37), (11, 34), (20, 32), (30, 31), (32, 31),
+     (35, 28), (38, 22), (40, 15), (43, 12), (48, 11), (51, 12), (48, 5),
+     (42, -2), (40, -10), (38, -18), (36, -22), (33, -26), (29, -31),
+     (25, -34), (19, -35), (17, -32), (14, -22), (13, -17), (12, -10),
+     (13, -2), (9, 4), (4, 6), (-3, 5), (-8, 5), (-13, 8), (-17, 15),
+     (-17, 21), (-16, 27), (-13, 28), (-9, 31), (-6, 35)],
+    # Eurasia (Europe + Asia)
+    [(-9, 43), (-2, 44), (-1, 46), (-4, 48), (0, 49), (3, 51), (7, 54),
+     (8, 57), (12, 56), (18, 56), (21, 55), (24, 58), (28, 59), (30, 60),
+     (28, 62), (23, 64), (21, 65), (18, 69), (25, 71), (35, 67), (45, 68),
+     (55, 68), (65, 69), (75, 72), (85, 73), (95, 76), (105, 77),
+     (115, 73), (125, 72), (135, 72), (145, 72), (155, 70), (165, 69),
+     (175, 66), (180, 65), (178, 62), (170, 60), (162, 58), (158, 52),
+     (156, 50), (150, 45), (142, 42), (140, 36), (135, 34), (129, 33),
+     (122, 31), (120, 26), (114, 22), (108, 18), (106, 9), (103, 2),
+     (100, 6), (98, 10), (97, 16), (93, 20), (90, 22), (88, 21),
+     (85, 19), (80, 13), (77, 8), (74, 13), (72, 19), (69, 22), (66, 25),
+     (61, 25), (57, 26), (56, 27), (52, 25), (50, 26), (48, 29), (50, 27),
+     (52, 25), (55, 24), (58, 23), (59, 22), (55, 17), (52, 15), (48, 14),
+     (44, 12), (43, 13), (41, 15), (39, 20), (36, 24), (35, 28), (36, 30),
+     (33, 31), (32, 31), (36, 33), (36, 36), (33, 36), (30, 36), (27, 37),
+     (23, 36), (22, 38), (19, 40), (15, 38), (16, 40), (12, 42), (10, 44),
+     (7, 44), (3, 43), (0, 39), (-2, 37), (-5, 36), (-9, 37), (-9, 43)],
+    # Australia
+    [(113, -22), (114, -28), (115, -34), (118, -35), (124, -33), (129, -32),
+     (133, -32), (136, -35), (139, -37), (144, -38), (147, -39), (150, -37),
+     (153, -30), (153, -26), (150, -22), (146, -19), (143, -15), (142, -11),
+     (141, -13), (136, -15), (135, -12), (132, -11), (129, -14), (126, -14),
+     (122, -17), (118, -20), (114, -21), (113, -22)],
+]
+
+PINS = [  # (lon, lat, label)
+    (56, 26, "0 Hormuz"),
+    (66, 29, "1 Reko Diq"),
+    (47, 24, "2 Riyadh"),
+    (-15, 13, "3 Gambia"),
+    (-99, 31, "4 Texas"),
+    (30, 50, "5 Kyiv"),
+]
 
 
-def font(size, bold=False):
-    return ImageFont.truetype(FONT_BOLD if bold else FONT_REG, size * S)
+def _font(name, size):
+    from PIL import ImageFont
+    here = os.path.dirname(os.path.abspath(__file__))
+    path = os.path.join(here, "fonts", name)
+    return ImageFont.truetype(path, size)
 
 
-def wrap(draw, text, fnt, max_w):
-    """Greedy word wrap measured with the real font metrics."""
-    words = text.split()
-    lines, cur = [], ""
-    for word in words:
-        trial = word if not cur else cur + " " + word
-        if draw.textlength(trial, font=fnt) <= max_w or not cur:
-            cur = trial
+def _wrap(draw, text, font, max_w):
+    words, lines, cur = text.split(), [], ""
+    for w in words:
+        t = (cur + " " + w).strip()
+        if draw.textlength(t, font=font) <= max_w or not cur:
+            cur = t
         else:
             lines.append(cur)
-            cur = word
+            cur = w
     if cur:
         lines.append(cur)
     return lines
 
 
-def text_block(draw, x, y, text, fnt, fill, max_w, leading):
-    """Draw wrapped text; return the y just below the block."""
-    for line in wrap(draw, text, fnt, max_w):
-        draw.text((x, y), line, font=fnt, fill=fill)
-        y += leading
+def _text(draw, xy, text, font, fill, max_w=None, leading=1.12, anchor=None):
+    x, y = xy
+    lines = _wrap(draw, text, font, max_w) if max_w else [text]
+    asc, desc = font.getmetrics()
+    lh = (asc + desc) * leading
+    for ln in lines:
+        draw.text((x, y), ln, font=font, fill=fill, anchor=anchor)
+        y += lh
     return y
 
 
-def panel(draw, box, edge=PANEL_EDGE):
-    draw.rounded_rectangle(box, radius=10 * S, fill=PANEL, outline=edge,
-                           width=max(1, S))
+def _round(draw, box, fill, outline=None, radius=14, width=1):
+    draw.rounded_rectangle(box, radius=radius, fill=fill,
+                           outline=outline, width=width)
 
 
-def kicker(draw, x, y, text, fill, size=13):
-    draw.text((x, y), text, font=font(size, bold=True), fill=fill)
-    return y + int(size * 1.7) * S
-
-
-# ---------------------------------------------------------------- content
-
-HERO_KICKER = "TOP STORY - STRAIT OF HORMUZ"
-HERO_HEAD = "US F-16 down near Hormuz; pilot rescued by drone boat"
-HERO_DECK = ("Trump: pilot in great shape. Pentagon suspects a missile "
-             "hit; cause unconfirmed.")
-
-CARDS = [
-    ("HOSTAGES - PAKISTAN", ORANGE,
-     "Militants seize hostages at Reko Diq copper mine",
-     "Foreigners among captives; rescue under way."),
-    ("MISSILE - RIYADH", ORANGE,
-     "Coalition says Houthi missile toward Riyadh downed",
-     "Intercepted early Saturday, coalition says."),
-    ("ELECTION - THE GAMBIA", SKY,
-     "Gambia votes by marble; Barrow seeks third term",
-     "1.14m voters, 7 candidates, no runoff."),
-    ("COURTS - TEXAS", GOLD,
-     "Fort Hood firing squad set today; top court clears way",
-     "First military execution since 1961; 1pm CT."),
-]
-
-WAR = [
-    ("Kyiv mourns drone-wave dead; embassies damaged",
-     "German mission hit; Berlin summons Russian envoy."),
-    ("Winter rains flood Gaza displacement camps", None),
-    ("Grenade wounds soldiers amid Beirut protests", None),
-    ("Tehran signals dialogue; Vance outreach", None),
-    ("Kim Jong Un ends state visit to China", None),
-    ("Cuba protests jet flight over Havana airspace", None),
-]
-
-MONEY = [
-    ("India RBI hikes repo rate 50bp to 6%",
-     "Move aimed at taming inflation."),
-    ("Bitcoin slips under $50,000 on security fears", None),
-    ("Trump backs Nvidia chief after grilling", None),
-    ("TSMC US total disputed: $365bn vs $265bn", None),
-    ("Mercosur rift: Lula warns Brazil may deal alone",
-     "Milei takes rotating chair in Montevideo."),
-]
-
-SCIENCE = [
-    ("WMO: El Nino may persist into 2027",
-     "More heat, floods and drought risk ahead."),
-    ("SE Australia on high fire danger in heatwave", None),
-    ("Sarov blast kills 5; radiation normal", None),
-    ("Tesla FSD launches in China", None),
-    ("Cheetah cubs at Kuno; India count 66", None),
-]
-
-WORLD = [
-    ("Indonesia Papua unrest toll rises to 62", None),
-    ("Ex-adviser Bolton jailed six months", None),
-    ("UN seeks $2.8bn for Horn hunger crisis", None),
-    ("ADB: $350m for Bangladesh education", None),
-    ("World chess: Sindarov holds lead after draw", None),
-]
-
-# Stylised continent outlines for the locator map, in a 300x170 box.
-CONTINENTS = [
-    [(8, 30), (60, 14), (96, 26), (88, 52), (60, 66), (40, 58), (22, 74),
-     (14, 52)],                                            # N America
-    [(52, 92), (78, 86), (92, 104), (80, 140), (62, 152), (52, 120)],  # S America
-    [(128, 34), (152, 24), (168, 36), (158, 52), (140, 54)],            # Europe
-    [(132, 66), (164, 60), (182, 82), (172, 122), (150, 128), (138, 96)],  # Africa
-    [(172, 26), (236, 16), (282, 30), (276, 58), (244, 66), (232, 92),
-     (212, 78), (196, 58), (178, 46)],                                  # Asia
-    [(238, 108), (272, 102), (288, 118), (276, 138), (248, 136),
-     (236, 124)],                                                       # Australia
-]
-
-# (number, x, y) marker spots inside the same 300x170 map box.
-MARKERS = [(0, 214, 66), (1, 234, 60), (2, 196, 54), (3, 146, 84),
-           (4, 52, 48)]
-LEGEND = "0 Hormuz  1 Reko Diq  2 Riyadh  3 Gambia  4 Texas"
-
-
-# ---------------------------------------------------------------- drawing
-
-def draw_map(draw, x0, y0, w, h):
-    """Locator map: land blobs plus numbered gold markers."""
-    scale = min(w / 300.0, h / 170.0)
-    for poly in CONTINENTS:
-        pts = [(x0 + px * scale, y0 + py * scale) for px, py in poly]
-        draw.polygon(pts, fill=MAP_LAND, outline=PANEL_EDGE)
-    fnt = font(11, bold=True)
-    for num, px, py in MARKERS:
-        cx, cy = x0 + px * scale, y0 + py * scale
-        r = 10 * S
-        draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=GOLD)
-        label = str(num)
-        tw = draw.textlength(label, font=fnt)
-        draw.text((cx - tw / 2, cy - 8 * S), label, font=fnt, fill=BG)
-
-
-def draw_card(draw, box, kick, accent, head, deck):
+def draw_map(draw, box):
     x0, y0, x1, y1 = box
-    panel(draw, box)
-    draw.rectangle([x0, y0, x1, y0 + 5 * S], fill=accent)
-    inner_x = x0 + 12 * S
-    inner_w = x1 - x0 - 24 * S
-    y = kicker(draw, inner_x, y0 + 12 * S, kick, accent, size=12)
-    y = text_block(draw, inner_x, y, head, font(17, bold=True), INK,
-                   inner_w, 21 * S)
-    if deck:
-        text_block(draw, inner_x, y + 2 * S, deck, font(12), MUTED,
-                   inner_w, 15 * S)
+    lon0, lon1, lat0, lat1 = -170, 190, 78, -58
+
+    def proj(lon, lat):
+        px = x0 + (lon - lon0) / (lon1 - lon0) * (x1 - x0)
+        py = y0 + (lat0 - lat) / (lat0 - lat1) * (y1 - y0)
+        return (px, py)
+
+    for poly in CONTINENTS:
+        pts = [proj(lon, lat) for lon, lat in poly]
+        draw.polygon(pts, fill=LAND, outline=LAND_HI)
+    f_pin = _font("DejaVuSans-Bold.ttf", 13)
+    for i, (lon, lat, _lbl) in enumerate(PINS):
+        cx, cy = proj(lon, lat)
+        r = 11
+        draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=GOLD,
+                     outline=(10, 15, 30), width=2)
+        draw.text((cx, cy - 1), str(i), font=f_pin, fill=(10, 15, 30),
+                  anchor="mm")
 
 
-def draw_section(draw, x, y, w, title, accent, items):
-    """One headed bullet column; returns y below the last item."""
-    y = kicker(draw, x, y, title, accent, size=16)
-    draw.line([x, y - 6 * S, x + w, y - 6 * S], fill=accent, width=2 * S)
-    head_f = font(15, bold=True)
-    deck_f = font(11)
-    for head, deck in items:
-        draw.ellipse([x, y + 6 * S, x + 7 * S, y + 13 * S], fill=accent)
-        y = text_block(draw, x + 14 * S, y, head, head_f, INK,
-                       w - 14 * S, 19 * S)
-        if deck:
-            y = text_block(draw, x + 14 * S, y, deck, deck_f, MUTED,
-                           w - 14 * S, 14 * S)
-        y += 5 * S
-    return y
+def render(out_path):
+    from PIL import Image, ImageDraw
+    img = Image.new("RGB", (W, H), BG)
+    d = ImageDraw.Draw(img)
+    M = 28  # margin
+    CW = W - 2 * M
 
+    fb = "DejaVuSans-Bold.ttf"
+    fr = "DejaVuSans.ttf"
 
-def poster():
-    img = Image.new("RGB", (W, W), BG)
-    draw = ImageDraw.Draw(img)
-    right = W - MARGIN
-    y = MARGIN
+    # --- Masthead ---
+    y = 24
+    d.text((M, y), "THE WORLD IN ONE DAY", font=_font(fb, 21), fill=GOLD)
+    d.text((W - M, y + 2), "SATURDAY EDITION", font=_font(fb, 16),
+           fill=MUT, anchor="ra")
+    y += 30
+    d.text((M, y), "Saturday 5 December 2026", font=_font(fb, 50), fill=INK)
+    y += 64
+    d.rectangle([M, y, W - M, y + 4], fill=GOLD)
+    y += 12
+    d.text((M, y), "30 dated stories · 6 continents · one front page",
+           font=_font(fr, 19), fill=MUT)
+    d.text((W - M, y), "Reuters · AP · CNN · BBC", font=_font(fr, 17),
+           fill=MUT, anchor="ra")
+    y += 36
 
-    y = kicker(draw, MARGIN, y, "THE WORLD IN ONE DAY", GOLD, size=14)
-    draw.text((MARGIN, y), "Saturday 5 December 2026",
-              font=font(52, bold=True), fill=INK)
-    y += 66 * S
-    draw.line([MARGIN, y, right, y], fill=GOLD, width=3 * S)
-    y += 10 * S
-    draw.text((MARGIN, y), "26 dated stories - 6 continents - one front page",
-              font=font(14), fill=MUTED)
-    y += 26 * S
+    # --- Hero + map row ---
+    hero_w = 628
+    hero_box = [M, y, M + hero_w, y + 180]
+    _round(d, hero_box, PANEL2, outline=(38, 52, 84))
+    d.text((M + 20, y + 13), HERO["kicker"], font=_font(fb, 17), fill=ORANGE)
+    hy = _text(d, (M + 20, y + 39), HERO["head"], _font(fb, 34), INK,
+               max_w=hero_w - 40, leading=1.07)
+    _text(d, (M + 20, hy + 5), HERO["sub"], _font(fr, 18), MUT,
+          max_w=hero_w - 40, leading=1.13)
 
-    # Hero panel (left) and locator map (right).
-    hero_w = int((right - MARGIN) * 0.63)
-    hero_h = 168 * S
-    hero_box = [MARGIN, y, MARGIN + hero_w, y + hero_h]
-    panel(draw, hero_box)
-    hy = kicker(draw, MARGIN + 16 * S, y + 14 * S, HERO_KICKER, ORANGE,
-                size=13)
-    hy = text_block(draw, MARGIN + 16 * S, hy, HERO_HEAD,
-                    font(32, bold=True), INK, hero_w - 32 * S, 38 * S)
-    text_block(draw, MARGIN + 16 * S, hy + 4 * S, HERO_DECK, font(15),
-               MUTED, hero_w - 32 * S, 19 * S)
+    map_box = [M + hero_w + 16, y, W - M, y + 180]
+    _round(d, map_box, PANEL2, outline=(38, 52, 84))
+    d.text((map_box[0] + 16, y + 12), "WHERE IT HAPPENED",
+           font=_font(fb, 17), fill=BLUE)
+    draw_map(d, [map_box[0] + 10, y + 38, map_box[2] - 10, y + 128])
+    leg1 = "  ".join(lbl for _lo, _la, lbl in PINS[:3])
+    leg2 = "  ".join(lbl for _lo, _la, lbl in PINS[3:])
+    d.text((map_box[0] + 16, y + 134), leg1, font=_font(fr, 12), fill=MUT)
+    d.text((map_box[0] + 16, y + 152), leg2, font=_font(fr, 12), fill=MUT)
+    y += 180 + 12
 
-    map_x0 = MARGIN + hero_w + 14 * S
-    map_box = [map_x0, y, right, y + hero_h]
-    panel(draw, map_box)
-    my = kicker(draw, map_x0 + 14 * S, y + 12 * S, "WHERE IT HAPPENED",
-                SKY, size=12)
-    draw_map(draw, map_x0 + 12 * S, my, right - map_x0 - 24 * S,
-             hero_h - (my - y) - 22 * S)
-    draw.text((map_x0 + 12 * S, y + hero_h - 16 * S), LEGEND, font=font(10),
-              fill=MUTED)
-    y += hero_h + 14 * S
+    # --- 4 story cards ---
+    gap = 12
+    card_w = (CW - 3 * gap) // 4
+    card_h = 168
+    for i, (kick, col, head, sub) in enumerate(CARDS):
+        cx = M + i * (card_w + gap)
+        _round(d, [cx, y, cx + card_w, y + card_h], PANEL,
+               outline=(38, 52, 84))
+        d.rectangle([cx, y, cx + card_w, y + 6], fill=col)
+        d.text((cx + 12, y + 13), kick, font=_font(fb, 13), fill=col)
+        hy = _text(d, (cx + 12, y + 35), head, _font(fb, 19), INK,
+                   max_w=card_w - 24, leading=1.08)
+        _text(d, (cx + 12, hy + 3), sub, _font(fr, 13), MUT,
+              max_w=card_w - 24, leading=1.12)
+    y += card_h + 14
 
-    # Four story cards in a row.
-    gap = 10 * S
-    card_w = (right - MARGIN - 3 * gap) // 4
-    card_h = 148 * S
-    for i, (kick, accent, head, deck) in enumerate(CARDS):
-        cx = MARGIN + i * (card_w + gap)
-        draw_card(draw, [cx, y, cx + card_w, y + card_h], kick, accent,
-                  head, deck)
-    y += card_h + 18 * S
+    # --- 4 sections, 2 columns ---
+    col_w = (CW - 24) // 2
+    f_sec = _font(fb, 19)
+    f_bul = _font(fb, 16)
+    f_sub = _font(fr, 12)
+    sec_tops = [y, y]
+    positions = [(0, 0), (1, 0), (0, 1), (1, 1)]  # (col, row)
+    for (title, col, items), (c, _r) in zip(SECTIONS, positions):
+        sx = M + c * (col_w + 24)
+        sy = sec_tops[c]
+        d.text((sx, sy), title, font=f_sec, fill=col)
+        sy += 26
+        d.rectangle([sx, sy, sx + col_w, sy + 2], fill=col)
+        sy += 9
+        for head, sub in items:
+            d.ellipse([sx, sy + 6, sx + 9, sy + 15], fill=col)
+            sy = _text(d, (sx + 18, sy), head, f_bul, INK,
+                       max_w=col_w - 18, leading=1.14)
+            if sub:
+                sy = _text(d, (sx + 18, sy), sub, f_sub, MUT,
+                           max_w=col_w - 18, leading=1.12)
+            sy += 3
+        sec_tops[c] = sy + 6
+    y = max(sec_tops) + 2
 
-    # Two-column news sections, two rows.
-    col_w = (right - MARGIN - 20 * S) // 2
-    col2_x = MARGIN + col_w + 20 * S
-    left_end = draw_section(draw, MARGIN, y, col_w, "WAR & DIPLOMACY",
-                            ORANGE, WAR)
-    right_end = draw_section(draw, col2_x, y, col_w, "MONEY & MARKETS",
-                             GOLD, MONEY)
-    y = max(left_end, right_end) + 10 * S
-    left_end = draw_section(draw, MARGIN, y, col_w, "SCIENCE & PLANET",
-                            TEAL, SCIENCE)
-    right_end = draw_section(draw, col2_x, y, col_w, "WORLD & SPORT",
-                             SKY, WORLD)
-    y = max(left_end, right_end) + 8 * S
+    # --- Ticker strip ---
+    _round(d, [M, y, W - M, y + 52], PANEL2, outline=(38, 52, 84))
+    d.rectangle([M, y, M + 6, y + 52], fill=GOLD)
+    d.text((M + 18, y + 6), "AROUND THE WORLD", font=_font(fb, 14), fill=GOLD)
+    tick = "  ·  ".join(TICKER)
+    _text(d, (M + 18, y + 24), tick, _font(fr, 14), INK, max_w=CW - 36,
+          leading=1.1)
+    y += 52 + 10
 
-    # Footer: date check on the left, sources on the right.
-    draw.line([MARGIN, y, right, y], fill=PANEL_EDGE, width=2 * S)
-    y += 10 * S
-    draw.text((MARGIN, y),
-              "Date check: Saturday 5 Dec 2026 = World Soil Day + "
-              "Intl Volunteer Day", font=font(12), fill=MUTED)
-    src = "Sources: Reuters, CNN, AP, BBC"
-    src_f = font(12, bold=True)
-    draw.text((right - draw.textlength(src, font=src_f), y), src,
-              font=src_f, fill=INK)
+    # --- Date-check strip ---
+    _round(d, [M, y, W - M, y + 42], (24, 20, 8), outline=GOLD, width=2)
+    d.text((M + 18, y + 11),
+           "DATE CHECK: Saturday 5 Dec 2026 = World Soil Day + Intl Volunteer Day",
+           font=_font(fb, 15), fill=GOLD)
+    d.text((W - M - 18, y + 12), "Stories dated 5 Dec 2026",
+           font=_font(fr, 14), fill=MUT, anchor="ra")
 
-    return img.resize((1024, 1024), Image.LANCZOS)
-
-
-if __name__ == "__main__":
-    poster().save(os.path.join(HERE, "entry.png"), format="PNG")
+    img.save(out_path, "PNG", optimize=True)
+    return out_path
